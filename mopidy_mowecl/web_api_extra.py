@@ -7,6 +7,31 @@ import tornado.web
 logger = logging.getLogger(__name__)
 
 
+def _get_actor(actor_ref):
+    """Return the actor instance behind an ActorRef.
+
+    pykka >= 4 keeps a weakref (``_actor_weakref``); pykka 3 kept the actor
+    itself (``_actor``).
+    """
+    weakref = getattr(actor_ref, "_actor_weakref", None)
+    if weakref is not None:
+        return weakref()
+    return actor_ref._actor
+
+
+def get_tidal_backend(core):
+    """Return the TidalBackend actor instance, or None if unavailable."""
+    try:
+        from mopidy_tidal.backend import TidalBackend
+    except ImportError:
+        return None
+
+    for backend in core.backends.get():
+        if backend.actor_ref.actor_class == TidalBackend:
+            return _get_actor(backend.actor_ref)
+    return None
+
+
 class AddToPlaylistRequestHandler(tornado.web.RequestHandler):
     def set_default_headers(self):
         # TODO: reuse settings from mopidy HTTP ?
@@ -19,17 +44,7 @@ class AddToPlaylistRequestHandler(tornado.web.RequestHandler):
         self.core = core
 
     def get_tidal_backend(self):
-        try:
-            from mopidy_tidal.backend import TidalBackend
-        except ImportError:
-            return None
-
-        tidal_backend = None
-        backends = self.core.backends.get()
-        for backend in backends:
-            if backend.actor_ref.actor_class == TidalBackend:
-                tidal_backend = backend
-        return tidal_backend.actor_ref._actor
+        return get_tidal_backend(self.core)
 
     def get(self):
         backend = self.get_tidal_backend()
@@ -98,17 +113,7 @@ class TidalFavoriteArtistHandler(tornado.web.RequestHandler):
         self.core = core
 
     def get_tidal_backend(self):
-        try:
-            from mopidy_tidal.backend import TidalBackend
-        except ImportError:
-            return None
-
-        tidal_backend = None
-        backends = self.core.backends.get()
-        for backend in backends:
-            if backend.actor_ref.actor_class == TidalBackend:
-                tidal_backend = backend
-        return tidal_backend.actor_ref._actor
+        return get_tidal_backend(self.core)
 
     def _get_artist_id(self):
         artist_uri = self.get_arguments("artist_uri")
@@ -128,7 +133,7 @@ class TidalFavoriteArtistHandler(tornado.web.RequestHandler):
         if artist_id is None:
             return
         favorites = backend.session.user.favorites
-        fav_artist_ids = [str(a.id) for a in favorites.artists()]
+        fav_artist_ids = [str(a.id) for a in favorites.artists_paginated()]
         is_favorite = str(artist_id) in fav_artist_ids
         self.finish(json.dumps({"is_favorite": is_favorite}))
 
@@ -174,17 +179,7 @@ class TidalFavoriteArtistsHandler(tornado.web.RequestHandler):
         self.core = core
 
     def get_tidal_backend(self):
-        try:
-            from mopidy_tidal.backend import TidalBackend
-        except ImportError:
-            return None
-
-        tidal_backend = None
-        backends = self.core.backends.get()
-        for backend in backends:
-            if backend.actor_ref.actor_class == TidalBackend:
-                tidal_backend = backend
-        return tidal_backend.actor_ref._actor
+        return get_tidal_backend(self.core)
 
     def get(self):
         backend = self.get_tidal_backend()
@@ -193,7 +188,7 @@ class TidalFavoriteArtistsHandler(tornado.web.RequestHandler):
             self.finish(json.dumps({"error": "Tidal backend not available"}))
             return
         favorites = backend.session.user.favorites
-        fav_artist_ids = [str(a.id) for a in favorites.artists()]
+        fav_artist_ids = [str(a.id) for a in favorites.artists_paginated()]
         self.finish(json.dumps({"favorite_artist_ids": fav_artist_ids}))
 
     def options(self):
@@ -212,17 +207,7 @@ class TidalArtistEpSinglesHandler(tornado.web.RequestHandler):
         self.core = core
 
     def get_tidal_backend(self):
-        try:
-            from mopidy_tidal.backend import TidalBackend
-        except ImportError:
-            return None
-
-        tidal_backend = None
-        backends = self.core.backends.get()
-        for backend in backends:
-            if backend.actor_ref.actor_class == TidalBackend:
-                tidal_backend = backend
-        return tidal_backend.actor_ref._actor
+        return get_tidal_backend(self.core)
 
     def get(self):
         backend = self.get_tidal_backend()
