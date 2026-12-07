@@ -58,7 +58,40 @@ const TracklistItemContainer = styled(ListItem)`
   &:hover {
     border: 2px solid ${(props) => Color(props.color).alpha(0.5).string()};
   }
+  /* line marking where the track being moved came from */
+  &.drag-origin-above {
+    border-top: 2px solid ${({ theme }) => theme.palette.primary.main};
+  }
+  &.drag-origin-below {
+    border-bottom: 2px solid ${({ theme }) => theme.palette.primary.main};
+  }
+  /* placeholder showing where the dragged track will be dropped */
+  &.sortable-ghost {
+    border: 1px solid ${({ theme }) => theme.palette.primary.main};
+    background-color: ${({ theme }) =>
+      Color(theme.palette.primary.main).alpha(0.15).string()};
+    & > *:not(.tracklist-handle) {
+      opacity: 0.6;
+    }
+  }
 `;
+
+// While a track is dragged, mark the neighbour of the slot it left (the row
+// after it, or the row before it when it was last). The class is set on the
+// DOM directly so that the list is not re-rendered during the drag.
+const markDragOrigin = (item) => {
+  const next = item.nextElementSibling;
+  const prev = item.previousElementSibling;
+  if (next) {
+    next.classList.add("drag-origin-above");
+    return { el: next, cls: "drag-origin-above" };
+  }
+  if (prev) {
+    prev.classList.add("drag-origin-below");
+    return { el: prev, cls: "drag-origin-below" };
+  }
+  return null;
+};
 
 const TracklistItem = memo(
   ({ item, color, current_tlid, mopidy, sortable }) => {
@@ -69,7 +102,7 @@ const TracklistItem = memo(
         {sortable && (
           <div
             className="tracklist-handle"
-            style={{ display: "flex", paddingRight: 2 }}
+            style={{ display: "flex", paddingRight: 2, cursor: "grab" }}
           >
             <GIcon name="drag_handle" />
           </div>
@@ -113,6 +146,13 @@ const TracklistListPanel = () => {
     state.playback_state.tltrack ? state.playback_state.tltrack.tlid : null,
   );
   const tracklist = useSelector((state) => state.tracklist);
+  const dragOrigin = useRef(null);
+  const clearDragOrigin = () => {
+    if (dragOrigin.current) {
+      dragOrigin.current.el.classList.remove(dragOrigin.current.cls);
+      dragOrigin.current = null;
+    }
+  };
   return disableDnd ? (
     <List
       style={{
@@ -143,8 +183,16 @@ const TracklistListPanel = () => {
         paddingLeft: "5px",
       }}
       group={{ name: "tracklist", pull: true, put: ["library"] }}
-      onEnd={(e) => tracklistSwap(e, mopidy)}
+      onStart={(e) => {
+        clearDragOrigin();
+        dragOrigin.current = markDragOrigin(e.item);
+      }}
+      onEnd={(e) => {
+        clearDragOrigin();
+        tracklistSwap(e, mopidy);
+      }}
       handle=".tracklist-handle"
+      animation={150}
     >
       {tracklist.map((item) => (
         <TracklistItem
