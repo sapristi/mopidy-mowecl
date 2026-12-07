@@ -84,7 +84,7 @@ export const useMopidyImage = (uri) => {
         }
       }
     });
-  }, [uri]);
+  }, [uri, baseURL, mopidy.library]);
   return mopidy.library && uri ? imageUrl : null;
 };
 

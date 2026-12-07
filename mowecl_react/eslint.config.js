@@ -46,10 +46,7 @@ export default [
       ],
       // Use getLogger from src/logger.js instead.
       'no-console': 'error',
-      'react-refresh/only-export-components': [
-        'warn',
-        { allowConstantExport: true },
-      ],
+      'react-refresh/only-export-components': 'off',
     },
   },
   {

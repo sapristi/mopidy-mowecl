@@ -89,7 +89,14 @@ export const useWsClient = (endpoint, init_callback) => {
     init_callback(new_client, dispatch, setActivePanel, baseURL);
     window[endpoint] = new_client;
     return () => stopClient(new_client);
-  }, [mopidyHost, mopidyPort, dispatch, endpoint, init_callback]);
+  }, [
+    mopidyHost,
+    mopidyPort,
+    dispatch,
+    endpoint,
+    init_callback,
+    setActivePanel,
+  ]);
 };
 
 export const makeWsClientReducer =

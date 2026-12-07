@@ -149,29 +149,29 @@ export const ExplorePanel = () => {
     (state) => state.fetchFavoriteArtists,
   );
 
+  const uri = explore?.uri;
+  const name = explore?.name;
   useEffect(() => {
     if (!mopidy.library) {
       return;
     }
-    if (!explore) {
+    if (!uri) {
       return;
     }
-    const uri = explore.uri;
-    mopidy.library.browse({ uri: explore.uri }).then(setItems);
-    if (explore.uri.startsWith("tidal:")) {
+    mopidy.library.browse({ uri }).then(setItems);
+    if (uri.startsWith("tidal:")) {
       const url_ep = `${baseURL}/mowecl/tidal_artist_ep_singles?`;
-      fetch(
-        url_ep + new URLSearchParams({ artist_uri: explore.uri }).toString(),
-      ).then((response) => {
-        response.json().then((data) => {
-          setEpResult({ uri, data });
-        });
-      });
+      fetch(url_ep + new URLSearchParams({ artist_uri: uri }).toString()).then(
+        (response) => {
+          response.json().then((data) => {
+            setEpResult({ uri, data });
+          });
+        },
+      );
     }
     const url_lastfm = `${baseURL}/mowecl/get_lastfm_artist_data?`;
     fetch(
-      url_lastfm +
-        new URLSearchParams({ artist_name: explore.name }).toString(),
+      url_lastfm + new URLSearchParams({ artist_name: name }).toString(),
     ).then((response) => {
       response.json().then((data) => {
         setLastFMResult({ uri, data });
@@ -179,14 +179,14 @@ export const ExplorePanel = () => {
     });
 
     const url_mb = `${baseURL}/mowecl/get_musicbrainz_artist_data?`;
-    fetch(
-      url_mb + new URLSearchParams({ artist_name: explore.name }).toString(),
-    ).then((response) => {
-      response.json().then((data) => {
-        setMBResult({ uri, data });
-      });
-    });
-  }, [explore?.uri]);
+    fetch(url_mb + new URLSearchParams({ artist_name: name }).toString()).then(
+      (response) => {
+        response.json().then((data) => {
+          setMBResult({ uri, data });
+        });
+      },
+    );
+  }, [uri, name, baseURL, mopidy.library]);
 
   const isFavorite =
     explore &&
