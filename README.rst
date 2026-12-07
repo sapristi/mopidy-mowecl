@@ -150,12 +150,17 @@ Changelog
 v0.7.0
 ........................................
 
+Compatibility:
+
+- compatible with Mopidy 4 (Mopidy 3 still supported)
+- compatible with Pykka 4.5
+- requires Mopidy-Bookmarks >= 0.2.0
+
 Features:
 
 - tracklist history with undo/redo
 - tidal favorite artist markers
 - EPs & Singles section in the Tidal explore view
-- Mopidy 4 support (and Pykka 4.5)
 - keep library and favorites on short websocket reconnections (<10s)
 - frontend logging (log level configurable), websocket diagnostics
 - upgrade to React 19 and newer frontend dependencies
