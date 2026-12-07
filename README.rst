@@ -154,11 +154,28 @@ Features:
 
 - tracklist history with undo/redo
 - tidal favorite artist markers
+- EPs & Singles section in the Tidal explore view
+- Mopidy 4 support (and Pykka 4.5)
+- keep library and favorites on short websocket reconnections (<10s)
+- frontend logging (log level configurable), websocket diagnostics
+- upgrade to React 19 and newer frontend dependencies
 
 Fixes:
 
 - fix explore panel display issues
 - fix popup closing in tracklist
+- fix Tidal endpoints with Pykka 4.5
+- show all Tidal favorite artists (was limited to 50)
+- don't save empty tracklists in tracklist history
+- fix notification permission request loop
+- fix panel remount on websocket reconnect
+- fix base url and undue refresh
+- fix Wikidata/Wikipedia error handling in artist data
+
+Internal:
+
+- build with uv + hatchling (version from git tags via hatch-vcs)
+- lint with ruff and pre-commit
 
 v0.6.1
 ........................................
