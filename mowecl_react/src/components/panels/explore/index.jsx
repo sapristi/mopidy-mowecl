@@ -131,6 +131,8 @@ export const ExplorePanel = () => {
   // Fetched data is tagged with the uri it belongs to, so that data from a
   // previously explored artist is never shown.
   const [epResult, setEpResult] = useState(null);
+  // LastFM disabled: setter unused while the fetch below is commented out.
+  // eslint-disable-next-line unused-imports/no-unused-vars
   const [lastFMResult, setLastFMResult] = useState(null);
   const [MBResult, setMBResult] = useState(null);
   const forCurrent = (result) =>
@@ -169,14 +171,15 @@ export const ExplorePanel = () => {
         },
       );
     }
-    const url_lastfm = `${baseURL}/mowecl/get_lastfm_artist_data?`;
-    fetch(
-      url_lastfm + new URLSearchParams({ artist_name: name }).toString(),
-    ).then((response) => {
-      response.json().then((data) => {
-        setLastFMResult({ uri, data });
-      });
-    });
+    // LastFM disabled: the API now requires a pro subscription.
+    // const url_lastfm = `${baseURL}/mowecl/get_lastfm_artist_data?`;
+    // fetch(
+    //   url_lastfm + new URLSearchParams({ artist_name: name }).toString(),
+    // ).then((response) => {
+    //   response.json().then((data) => {
+    //     setLastFMResult({ uri, data });
+    //   });
+    // });
 
     const url_mb = `${baseURL}/mowecl/get_musicbrainz_artist_data?`;
     fetch(url_mb + new URLSearchParams({ artist_name: name }).toString()).then(

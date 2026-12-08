@@ -11,10 +11,12 @@ from mopidy import config, ext
 from tornado.web import StaticFileHandler
 
 from .file_server import FileServer
-from .misc_utils import LastFMWrapper, MusicBrainzWrapper
+from .misc_utils import (  # LastFMWrapper: disabled, see below
+    MusicBrainzWrapper,
+)
 from .web_api_extra import (
     AddToPlaylistRequestHandler,
-    GetLastFMData,
+    # GetLastFMData,  # LastFM disabled
     GetMusicBrainzData,
     TidalArtistEpSinglesHandler,
     TidalFavoriteArtistHandler,
@@ -71,6 +73,8 @@ class Extension(ext.Extension):
         schema["key_volume_up"] = config.String(optional=True)
         schema["key_volume_down"] = config.String(optional=True)
 
+        # LastFM disabled (API requires a pro subscription); keys kept so
+        # existing configs stay valid.
         schema["lastfm_api_key"] = config.String(optional=True)
         schema["lastfm_api_secret"] = config.String(optional=True)
 
@@ -99,10 +103,11 @@ class Extension(ext.Extension):
             "config": config,
             "mowecl_version": self.version,
         }
-        last_fm_wrapper = LastFMWrapper(
-            api_key=config["mowecl"]["lastfm_api_key"],
-            api_secret=config["mowecl"]["lastfm_api_secret"],
-        )
+        # LastFM disabled: the API now requires a pro subscription.
+        # last_fm_wrapper = LastFMWrapper(
+        #     api_key=config["mowecl"]["lastfm_api_key"],
+        #     api_secret=config["mowecl"]["lastfm_api_secret"],
+        # )
         musicbrainz_wrapper = MusicBrainzWrapper()
 
         return [
@@ -126,11 +131,12 @@ class Extension(ext.Extension):
                 TidalArtistEpSinglesHandler,
                 {"config": config, "core": core},
             ),
-            (
-                "/get_lastfm_artist_data",
-                GetLastFMData,
-                {"last_fm_wrapper": last_fm_wrapper},
-            ),
+            # LastFM disabled: the API now requires a pro subscription.
+            # (
+            #     "/get_lastfm_artist_data",
+            #     GetLastFMData,
+            #     {"last_fm_wrapper": last_fm_wrapper},
+            # ),
             (
                 "/get_musicbrainz_artist_data",
                 GetMusicBrainzData,

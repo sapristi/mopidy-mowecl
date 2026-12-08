@@ -147,6 +147,13 @@ To run Mowecl in develop mode, do the following:
 Changelog
 =======================================
 
+v0.7.1
+........................................
+
+- disable Last.fm integration (the Last.fm API now requires a pro subscription)
+- easier to follow drag and drop in the tracklist
+- update frontend dependencies
+
 v0.7.0
 ........................................
 
