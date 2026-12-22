@@ -6,11 +6,8 @@ import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
 
 import { getSearchUris } from "@/utils";
-import { handleSearchResults } from "./functions";
-import { useAppState } from "@/hooks";
-import { getLogger } from "@/logger";
-
-const log = getLogger("search");
+import { runSearch } from "@/components/panels/search/runSearch";
+import { useMopidyURL } from "@/hooks";
 
 export const SearchInput = connect((state) => ({
   mopidyCli: state.mopidy.client,
@@ -24,7 +21,7 @@ export const SearchInput = connect((state) => ({
   closePopover,
   search_history_length,
 }) => {
-  const setActivePanel = useAppState((state) => state.setActivePanel);
+  const baseURL = useMopidyURL();
   const searchUris = useMemo(() => getSearchUris(uri_schemes), [uri_schemes]);
   const initialSelecterUri = localStorage.getItem("searchSelectedURI") || "all";
 
@@ -35,21 +32,15 @@ export const SearchInput = connect((state) => ({
     if (key !== "Enter") return;
     if (input.length === 0) return;
 
-    const uri = selectedUri === "all" ? {} : { uris: [selectedUri + ":"] };
-    // console.log("Search:", { query: { any: [input] }, ...uri });
-    mopidyCli.library
-      .search({ query: { any: [input] }, ...uri })
-      .then((raw_search_results) => {
-        log.debug("Search results for", input, raw_search_results);
-        handleSearchResults(
-          dispatch,
-          raw_search_results,
-          search_history_length,
-          input,
-          selectedUri,
-          setActivePanel,
-        );
-      });
+    runSearch({
+      mopidyCli,
+      baseURL,
+      dispatch,
+      query: input,
+      scope: selectedUri,
+      searchHistoryLength: search_history_length,
+      recordHistory: true,
+    });
     closePopover();
   };
 

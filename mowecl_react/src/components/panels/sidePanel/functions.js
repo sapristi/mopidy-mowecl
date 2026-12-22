@@ -17,7 +17,6 @@ export const handleSearchResults = (
   search_history_length,
   input,
   selectedUri,
-  setActivePanel,
 ) => {
   // rawSearchResults is a list of SearchResult (one item by backend)
   // Each SearchResult contains artist, album and tracks results
@@ -50,22 +49,22 @@ export const handleSearchResults = (
     fun: () => search_results,
     target: ["search:"],
   });
-  dispatch({
-    type: "LIBRARY_SET_EXPANDED",
-    target: ["search:"],
-    data: true,
-  });
-  setActivePanel("library");
   if (search_history_length <= 0) return;
 
   const search_history_name = input + "/" + selectedUri;
   dispatch({
     type: "LIBRARY_SET_CHILDREN",
     fun: (c) =>
-      [{ name: search_history_name, uri: search_history_name }, ...c].slice(
-        0,
-        search_history_length,
-      ),
+      [
+        {
+          name: search_history_name,
+          uri: search_history_name,
+          type: "search_history_entry",
+          query: input,
+          scope: selectedUri,
+        },
+        ...c,
+      ].slice(0, search_history_length),
     target: ["search_history:"],
   });
 

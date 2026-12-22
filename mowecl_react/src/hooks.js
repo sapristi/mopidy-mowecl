@@ -44,6 +44,10 @@ export const useAppState = create((set) => ({
   setState: set,
   setActivePanel: (value) => set({ activePanelName: value }),
   setExplore: (item) => set({ activePanelName: "explore", explore: item }),
+  // {query, scope, status: "loading" | "done" | "error", error,
+  //  results: {tracks, artists, albums}}
+  search: null,
+  setSearch: (search) => set({ search }),
   setFavoriteArtistIds: (ids) => set({ favoriteArtistIds: new Set(ids) }),
   fetchFavoriteArtists: (baseURL) => {
     fetch(`${baseURL}/mowecl/tidal_favorite_artists`)
