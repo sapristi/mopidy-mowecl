@@ -147,6 +147,11 @@ To run Mowecl in develop mode, do the following:
 Changelog
 =======================================
 
+Unreleased
+........................................
+
+- tracklist history: undo/redo also restores the current track and position (paused)
+
 v0.7.1
 ........................................
 
