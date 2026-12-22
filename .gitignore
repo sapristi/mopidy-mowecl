@@ -18,3 +18,4 @@ mowecl_react/dist
 .projectile
 .env
 /uv.lock
+.claude
