@@ -20,8 +20,11 @@ import { useShallow } from "zustand/react/shallow";
 import { AddToTLButton, PlayNowButton } from "../library/buttons";
 import { getLogger } from "@/logger";
 import { AlbumCard } from "@/components/molecules/AlbumCard";
+import { PreviewList } from "@/components/molecules/PreviewList";
 
 const log = getLogger("explore");
+
+const ALBUM_PREVIEW_SIZE = 6;
 
 const TrackItem = ({ name, uri }) => {
   const imageUrl = useMopidyImage(uri);
@@ -303,11 +306,15 @@ export const ExplorePanel = () => {
         </Button>
       </Typography>
       {albumsOpen && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-          {albums.map((album) => (
+        // key resets the expanded state when another artist is opened
+        <PreviewList
+          key={explore.uri}
+          items={albums}
+          previewSize={ALBUM_PREVIEW_SIZE}
+          renderItem={(album) => (
             <AlbumCard name={album.name} uri={album.uri} key={album.uri} />
-          ))}
-        </div>
+          )}
+        />
       )}
       {epItems.length > 0 && (
         <>
@@ -318,11 +325,14 @@ export const ExplorePanel = () => {
             </Button>
           </Typography>
           {epOpen && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-              {epItems.map((ep) => (
+            <PreviewList
+              key={explore.uri}
+              items={epItems}
+              previewSize={ALBUM_PREVIEW_SIZE}
+              renderItem={(ep) => (
                 <AlbumCard name={ep.name} uri={ep.uri} key={ep.uri} />
-              ))}
-            </div>
+              )}
+            />
           )}
         </>
       )}
