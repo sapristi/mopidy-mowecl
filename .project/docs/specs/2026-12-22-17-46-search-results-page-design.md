@@ -49,10 +49,11 @@ previews so sections don't get overly long. Tidal first.
 
 - **Endpoint** `GET /mowecl/tidal_search?query=...`: calls
   `backend.session.search(query, models=[Artist, Album, Track], limit=50)`,
-  maps results with `mopidy_tidal.full_models_mappers.create_mopidy_artists /
-  _albums / _tracks`, and returns
-  `{"artists": [...], "albums": [...], "tracks": [...]}` serialized like
-  Mopidy models (so the frontend handles one shape for both paths). 503 if
+  builds plain dicts shaped like Mopidy's JSON models (`__model__`, `uri`,
+  `name`, nested `artists` / `album`; no dependency on Mopidy's model
+  encoder, which differs between Mopidy 3 and 4), and returns
+  `{"artists": [...], "albums": [...], "tracks": [...]}` (so the frontend
+  handles one shape for both paths). 503 if
   Tidal backend missing, 400 if no query; CORS headers and `options()` like
   the sibling handlers.
 - **Which path:** scope selected = `tidal` → endpoint. Scope "All" or any
@@ -83,6 +84,5 @@ previews so sections don't get overly long. Tidal first.
 ## Left to the builder
 
 - Exact styling/spacing, the icon for the side-panel button.
-- How to serialize Mopidy models in Tornado (e.g. `mopidy.models`
-  JSON encoder) and the exact tidalapi model imports.
+- The exact tidalapi model imports.
 - Tests for the endpoint (mock backend session), following existing tests.
