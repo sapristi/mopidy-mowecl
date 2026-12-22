@@ -10,6 +10,7 @@ import { TracklistPanel } from "@/components/panels/tracklist";
 import { LibraryPanel } from "@/components/panels/library";
 import { SettingsPanel } from "@/components/panels/settings";
 import { ExplorePanel } from "@/components/panels/explore";
+import { SearchPanel } from "@/components/panels/search";
 import HelpPanel from "@/components/panels/helpPanel";
 
 import CircularProgress from "@mui/material/CircularProgress";
@@ -101,6 +102,7 @@ export const App = memo(
       .on("help", <HelpPanel />)
       .on("library", <LibraryPanel />)
       .on("explore", <ExplorePanel />)
+      .on("search", <SearchPanel />)
       .otherwise(() => log.error("Unknown active panel:", activePanelName));
 
     return (
@@ -133,6 +135,7 @@ export const AppSmall = memo(
       .on("library", <LibraryPanel />)
       .on("tracklist", <TracklistPanel />)
       .on("explore", <ExplorePanel />)
+      .on("search", <SearchPanel />)
       .otherwise(() => log.error("Unknown active panel:", activePanelName));
 
     return (

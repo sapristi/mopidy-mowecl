@@ -4,7 +4,6 @@ import {
   CardMedia,
   Paper,
   Typography,
-  CardContent,
   ButtonGroup,
   Button,
   IconButton,
@@ -20,26 +19,9 @@ import { useSelector } from "react-redux";
 import { useShallow } from "zustand/react/shallow";
 import { AddToTLButton, PlayNowButton } from "../library/buttons";
 import { getLogger } from "@/logger";
+import { AlbumCard } from "@/components/molecules/AlbumCard";
 
 const log = getLogger("explore");
-
-const AlbumItem = ({ name, uri }) => {
-  const imageUrl = useMopidyImage(uri);
-  return (
-    <Card sx={{ width: 200 }}>
-      <CardMedia component="img" image={imageUrl} />
-      <CardContent>
-        <Typography>{name}</Typography>
-      </CardContent>
-      <ButtonGroup
-        sx={{ width: "100%", display: "flex", justifyContent: "center" }}
-      >
-        <PlayNowButton node={{ name, uri }} size="large" />
-        <AddToTLButton node={{ name, uri }} size="large" />
-      </ButtonGroup>
-    </Card>
-  );
-};
 
 const TrackItem = ({ name, uri }) => {
   const imageUrl = useMopidyImage(uri);
@@ -323,7 +305,7 @@ export const ExplorePanel = () => {
       {albumsOpen && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           {albums.map((album) => (
-            <AlbumItem name={album.name} uri={album.uri} key={album.uri} />
+            <AlbumCard name={album.name} uri={album.uri} key={album.uri} />
           ))}
         </div>
       )}
@@ -338,7 +320,7 @@ export const ExplorePanel = () => {
           {epOpen && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
               {epItems.map((ep) => (
-                <AlbumItem name={ep.name} uri={ep.uri} key={ep.uri} />
+                <AlbumCard name={ep.name} uri={ep.uri} key={ep.uri} />
               ))}
             </div>
           )}
