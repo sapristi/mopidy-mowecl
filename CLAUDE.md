@@ -58,7 +58,7 @@ CI (`.github/workflows/test-python.yaml`) runs the same envs in a `debian:trixie
 - **Reducers**: `reducers/library/` manages a tree structure for browsing (playlists, bookmarks, search results). `reducers/settings.jsx` handles persistent settings stored in `localStorage`.
 
 ### Key Dependencies
-- Python: Mopidy >= 3.0, Mopidy-Bookmarks, Pykka, musicbrainzngs
+- Python: Mopidy >= 3.0, Mopidy-Bookmarks, Pykka, requests (MusicBrainz/Wikidata/Wikipedia)
 - Frontend: React 18, Redux (classic, not RTK slices), Material UI v6, Vite, react-sortablejs (drag-and-drop), react-hotkeys, zustand
 
 ## Conventions

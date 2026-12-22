@@ -19,7 +19,6 @@ dependencies = [
     "Mopidy >= 3.0",
     "Mopidy-Bookmarks >= 0.2.0",
     "Pykka >= 2.0.1",
-    "musicbrainzngs>=0.7.1",
     "pylast>=4.0",
     "requests>=2.0",
 ]
