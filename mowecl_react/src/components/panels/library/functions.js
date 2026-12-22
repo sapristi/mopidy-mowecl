@@ -1,4 +1,5 @@
 import { getLogger } from "@/logger";
+import { runSearch } from "@/components/panels/search/runSearch";
 
 const log = getLogger("library");
 
@@ -27,9 +28,22 @@ const lookupAndSet = (mopidy, dispatch, path, items) => {
   });
 };
 
-export const toggleNode = (node, dispatch, mopidy) => {
+export const toggleNode = (node, dispatch, mopidy, baseURL) => {
   // node does not toggle
   if (isLeaf(node)) return;
+
+  // re-run the search and open the results page instead of toggling
+  if (node.type === "search_history_entry") {
+    runSearch({
+      mopidyCli: mopidy,
+      baseURL,
+      dispatch,
+      query: node.query,
+      scope: node.scope,
+      recordHistory: false,
+    });
+    return;
+  }
 
   dispatch({
     type: "LIBRARY_TOGGLE_EXPANDED",

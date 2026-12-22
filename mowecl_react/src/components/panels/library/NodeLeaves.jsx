@@ -18,6 +18,7 @@ import { ChildrenSideBar } from "./ChildrenSideBar";
 import { DefaultButtons, PLButtons, BMButtons } from "./buttons";
 import { isLeaf, toggleNode } from "./functions";
 import { TrackWithDuration } from "@/components/molecules/track";
+import { useMopidyURL } from "@/hooks";
 
 const getButtons = (node) => {
   return match(node)
@@ -82,7 +83,7 @@ const ChildrenPanel = ({ node, depth }) => {
   );
 };
 
-const NodeText = ({ node, rootElem, dispatch, mopidy }) => {
+const NodeText = ({ node, rootElem, dispatch, mopidy, baseURL }) => {
   if (isLeaf(node)) {
     const text = node.length ? (
       <TrackWithDuration track={node} />
@@ -101,7 +102,7 @@ const NodeText = ({ node, rootElem, dispatch, mopidy }) => {
 
     return (
       <Button
-        onClick={() => toggleNode(node, dispatch, mopidy)}
+        onClick={() => toggleNode(node, dispatch, mopidy, baseURL)}
         style={{
           padding: 0,
           width: "100%",
@@ -126,6 +127,7 @@ export const NodeLeaves = memo(({ node, depth }) => {
   const dispatch = useDispatch();
   const mopidy = useSelector((state) => state.mopidy.client);
   const colors = useSelector((state) => state.settings.persistant.colors);
+  const baseURL = useMopidyURL();
   // if (isLeaf(node)) console.log(node)
 
   if (!node) return null;
@@ -139,6 +141,7 @@ export const NodeLeaves = memo(({ node, depth }) => {
             rootElem={depth === 0}
             dispatch={dispatch}
             mopidy={mopidy}
+            baseURL={baseURL}
           />
         </ListItemText>
         {getButtons(node)}
@@ -147,7 +150,7 @@ export const NodeLeaves = memo(({ node, depth }) => {
         {node.expanded && node.children && (
           <div style={{ display: "flex", flexDirection: "row" }}>
             <ChildrenSideBar
-              callback={() => toggleNode(node, dispatch, mopidy)}
+              callback={() => toggleNode(node, dispatch, mopidy, baseURL)}
               color={colors.primary}
             />
             <ChildrenPanel
