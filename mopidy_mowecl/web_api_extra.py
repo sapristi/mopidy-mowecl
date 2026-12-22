@@ -243,6 +243,100 @@ class TidalArtistEpSinglesHandler(tornado.web.RequestHandler):
         self.finish()
 
 
+def _serialize_artist(artist):
+    return {
+        "__model__": "Artist",
+        "uri": f"tidal:artist:{artist.id}",
+        "name": artist.name,
+    }
+
+
+def _serialize_artists(artists):
+    return [_serialize_artist(a) for a in (artists or [])]
+
+
+def _serialize_album(album, with_artists=True):
+    result = {
+        "__model__": "Album",
+        "uri": f"tidal:album:{album.id}",
+        "name": album.name,
+    }
+    if with_artists:
+        result["artists"] = _serialize_artists(getattr(album, "artists", None))
+    return result
+
+
+def _serialize_track(track):
+    duration = getattr(track, "duration", None)
+    album = getattr(track, "album", None)
+    return {
+        "__model__": "Track",
+        "uri": f"tidal:track:{track.id}",
+        "name": track.name,
+        "length": None if duration is None else int(duration * 1000),
+        "artists": _serialize_artists(getattr(track, "artists", None)),
+        "album": (None if album is None else _serialize_album(album, False)),
+    }
+
+
+def serialize_tidal_search(api_results):
+    """Convert tidalapi ``session.search`` results to Mopidy-shaped dicts."""
+    return {
+        "artists": [
+            _serialize_artist(a) for a in (api_results.get("artists") or [])
+        ],
+        "albums": [
+            _serialize_album(a) for a in (api_results.get("albums") or [])
+        ],
+        "tracks": [
+            _serialize_track(t) for t in (api_results.get("tracks") or [])
+        ],
+    }
+
+
+class TidalSearchHandler(tornado.web.RequestHandler):
+    def set_default_headers(self):
+        self.set_header("Access-Control-Allow-Origin", "*")
+        self.set_header("Access-Control-Allow-Headers", "x-requested-with")
+        self.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+
+    def initialize(self, config, core):
+        self.config = config
+        self.core = core
+
+    def get_tidal_backend(self):
+        return get_tidal_backend(self.core)
+
+    def get(self):
+        backend = self.get_tidal_backend()
+        if backend is None:
+            self.set_status(503)
+            self.finish(json.dumps({"error": "Tidal backend not available"}))
+            return
+        query = self.get_argument("query", "").strip()
+        if not query:
+            self.set_status(400)
+            self.finish(json.dumps({"error": "needs query parameter"}))
+            return
+        try:
+            from tidalapi import Album, Artist, Track
+
+            results = backend.session.search(
+                query, models=[Artist, Album, Track], limit=50
+            )
+            payload = serialize_tidal_search(results)
+        except Exception as e:
+            logger.warning(f"Tidal search failed for {query!r}: {e}")
+            self.set_status(502)
+            self.finish(json.dumps({"error": str(e)}))
+            return
+        self.finish(json.dumps(payload))
+
+    def options(self):
+        self.set_status(204)
+        self.finish()
+
+
 class TracklistHistoryHandler(tornado.web.RequestHandler):
     def set_default_headers(self):
         self.set_header("Access-Control-Allow-Origin", "*")

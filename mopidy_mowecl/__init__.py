@@ -21,6 +21,7 @@ from .web_api_extra import (
     TidalArtistEpSinglesHandler,
     TidalFavoriteArtistHandler,
     TidalFavoriteArtistsHandler,
+    TidalSearchHandler,
     TracklistHistoryHandler,
     TracklistHistoryRestoreHandler,
 )
@@ -129,6 +130,11 @@ class Extension(ext.Extension):
             (
                 "/tidal_artist_ep_singles",
                 TidalArtistEpSinglesHandler,
+                {"config": config, "core": core},
+            ),
+            (
+                "/tidal_search",
+                TidalSearchHandler,
                 {"config": config, "core": core},
             ),
             # LastFM disabled: the API now requires a pro subscription.
