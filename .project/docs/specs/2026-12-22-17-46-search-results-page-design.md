@@ -74,14 +74,15 @@ previews so sections don't get overly long. Tidal first.
   (`useAppState`), so the page survives switching to Explore and back.
 - **Navigation back:** a side-panel button (below quick search) opens the
   `search` panel; disabled/hidden until a search has been made.
-- **Library tree:** search no longer fills `search:`. Search history keeps
-  recording `query/scope` entries; activating one re-runs that search and
-  opens the results page.
+- **Library tree:** the `search:` root node is kept and still filled with the
+  search results as today, but it is no longer expanded on reception, and
+  the active panel switches to `search` (not `library`). Search history
+  keeps recording `query/scope` entries; activating one re-runs that search
+  and opens the results page.
 
 ## Left to the builder
 
 - Exact styling/spacing, the icon for the side-panel button.
 - How to serialize Mopidy models in Tornado (e.g. `mopidy.models`
   JSON encoder) and the exact tidalapi model imports.
-- Whether the `search:` root node is removed from the library or left empty.
 - Tests for the endpoint (mock backend session), following existing tests.
