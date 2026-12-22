@@ -145,13 +145,10 @@ export const ExplorePanel = () => {
     mopidy.library.browse({ uri }).then(setItems);
     if (uri.startsWith("tidal:")) {
       const url_ep = `${baseURL}/mowecl/tidal_artist_ep_singles?`;
-      fetch(url_ep + new URLSearchParams({ artist_uri: uri }).toString()).then(
-        (response) => {
-          response.json().then((data) => {
-            setEpResult({ uri, data });
-          });
-        },
-      );
+      fetch(url_ep + new URLSearchParams({ artist_uri: uri }).toString())
+        .then((response) => (response.ok ? response.json() : []))
+        .then((data) => setEpResult({ uri, data }))
+        .catch(() => setEpResult({ uri, data: [] }));
     }
     // LastFM disabled: the API now requires a pro subscription.
     // const url_lastfm = `${baseURL}/mowecl/get_lastfm_artist_data?`;
@@ -164,13 +161,12 @@ export const ExplorePanel = () => {
     // });
 
     const url_mb = `${baseURL}/mowecl/get_musicbrainz_artist_data?`;
-    fetch(url_mb + new URLSearchParams({ artist_name: name }).toString()).then(
-      (response) => {
-        response.json().then((data) => {
-          setMBResult({ uri, data });
-        });
-      },
-    );
+    // On failure (e.g. MusicBrainz busy), hide the section instead of
+    // rendering the error payload.
+    fetch(url_mb + new URLSearchParams({ artist_name: name }).toString())
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => setMBResult({ uri, data }))
+      .catch(() => setMBResult({ uri, data: null }));
   }, [uri, name, baseURL, mopidy.library]);
 
   const isFavorite =

@@ -1,10 +1,25 @@
 import json
 import logging
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pykka
 import tornado.web
+from tornado.ioloop import IOLoop
 
 logger = logging.getLogger(__name__)
+
+# Handlers run in Mopidy's single Tornado IO loop, which also serves the
+# Mopidy WebSocket/RPC API. Anything that blocks (outside HTTP APIs, Tidal
+# calls, waiting on actors) is run in this pool so that a slow upstream
+# service never stalls the whole web server.
+_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="mowecl")
+
+
+def run_blocking(func, *args):
+    """Run ``func(*args)`` in the worker pool; await the result."""
+    return IOLoop.current().run_in_executor(_executor, func, *args)
 
 
 def _get_actor(actor_ref):
@@ -32,215 +47,218 @@ def get_tidal_backend(core):
     return None
 
 
-class AddToPlaylistRequestHandler(tornado.web.RequestHandler):
+class FavoriteArtistsCache:
+    """Tidal favorite artist ids, cached for ``ttl`` seconds.
+
+    Fetching all favorites from Tidal takes seconds; the artist page asks
+    for them each time it is opened. Adds and removes done through mowecl
+    update the cache in place; changes made elsewhere show up after ``ttl``.
+    """
+
+    def __init__(self, ttl=300, clock=time.monotonic):
+        self.ttl = ttl
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._ids = None
+        self._fetched_at = 0.0
+
+    def get(self, backend):
+        with self._lock:
+            if self._ids is not None and (
+                self.clock() - self._fetched_at < self.ttl
+            ):
+                return list(self._ids)
+        favorites = backend.session.user.favorites
+        ids = [str(a.id) for a in favorites.artists_paginated()]
+        with self._lock:
+            self._ids = ids
+            self._fetched_at = self.clock()
+        return list(ids)
+
+    def add(self, artist_id):
+        with self._lock:
+            if self._ids is not None and str(artist_id) not in self._ids:
+                self._ids.append(str(artist_id))
+
+    def remove(self, artist_id):
+        with self._lock:
+            if self._ids is not None and str(artist_id) in self._ids:
+                self._ids.remove(str(artist_id))
+
+
+class CorsHandler(tornado.web.RequestHandler):
+    allowed_methods = "GET, OPTIONS"
+
     def set_default_headers(self):
         # TODO: reuse settings from mopidy HTTP ?
         self.set_header("Access-Control-Allow-Origin", "*")
         self.set_header("Access-Control-Allow-Headers", "x-requested-with")
-        self.set_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+        self.set_header("Access-Control-Allow-Methods", self.allowed_methods)
 
-    def initialize(self, config, core):
+    def options(self, *args):
+        self.set_status(204)
+        self.finish()
+
+    def finish_error(self, status, message):
+        self.set_status(status)
+        self.finish(json.dumps({"error": message}))
+
+
+class TidalHandler(CorsHandler):
+    def initialize(self, config, core, favorites_cache=None):
         self.config = config
         self.core = core
+        self.favorites_cache = favorites_cache
 
-    def get_tidal_backend(self):
-        return get_tidal_backend(self.core)
+    async def get_tidal_backend(self):
+        """Return the Tidal backend, or finish with 503 and return None."""
+        backend = await run_blocking(get_tidal_backend, self.core)
+        if backend is None:
+            self.finish_error(503, "Tidal backend not available")
+        return backend
 
-    def get(self):
-        backend = self.get_tidal_backend()
+    def get_artist_id(self):
+        """Return the artist_uri id, or finish with 400 and return None."""
+        artist_uri = self.get_arguments("artist_uri")
+        if len(artist_uri) == 0:
+            self.finish_error(400, "needs artist_uri parameter")
+            return None
+        return artist_uri[0].split(":")[-1]
 
+
+class AddToPlaylistRequestHandler(TidalHandler):
+    allowed_methods = "POST, GET, OPTIONS"
+
+    async def get(self):
         playlist_uri = self.get_arguments("playlist_uri")
         track_uri = self.get_arguments("track_uri")
         if len(playlist_uri) == 0 or len(track_uri) == 0:
             self.set_status(400)
             self.finish("Error: needs playlist_uri and track_uri parameters")
+            return
+        backend = await self.get_tidal_backend()
+        if backend is None:
+            return
         playlist_uri = playlist_uri[0]
-
         playlist_id = playlist_uri.split(":")[-1]
         track_ids = [uri.split(":")[-1] for uri in track_uri]
 
-        upstream_playlist = backend.session.playlist(playlist_id)
-        res = upstream_playlist.add(track_ids)
-        backend.playlists._playlists.prune(playlist_uri)
+        def add():
+            upstream_playlist = backend.session.playlist(playlist_id)
+            res = upstream_playlist.add(track_ids)
+            backend.playlists._playlists.prune(playlist_uri)
+            return res
 
+        res = await run_blocking(add)
         logger.info(f"Added {res} to playlist {playlist_id}")
-
         self.finish(f"Added {res} to playlist {playlist_id}")
 
 
-class GetLastFMData(tornado.web.RequestHandler):
-    def set_default_headers(self):
-        # TODO: reuse settings from mopidy HTTP ?
-        self.set_header("Access-Control-Allow-Origin", "*")
-        self.set_header("Access-Control-Allow-Headers", "x-requested-with")
-        self.set_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
-
+class GetLastFMData(CorsHandler):
     def initialize(self, last_fm_wrapper):
         self.last_fm_wrapper = last_fm_wrapper
 
-    def get(self):
+    async def get(self):
         artist_name = self.get_arguments("artist_name")[0]
-        result = self.last_fm_wrapper.get_artist_data(artist_name)
+        result = await run_blocking(
+            self.last_fm_wrapper.get_artist_data, artist_name
+        )
         self.finish(json.dumps(result))
 
 
-class GetMusicBrainzData(tornado.web.RequestHandler):
-    def set_default_headers(self):
-        # TODO: reuse settings from mopidy HTTP ?
-        self.set_header("Access-Control-Allow-Origin", "*")
-        self.set_header("Access-Control-Allow-Headers", "x-requested-with")
-        self.set_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
-
+class GetMusicBrainzData(CorsHandler):
     def initialize(self, musicbrainz_wrapper):
         self.musicbrainz_wrapper = musicbrainz_wrapper
 
-    def get(self):
-        artist_name = self.get_arguments("artist_name")[0]
-        result = self.musicbrainz_wrapper.get_artist_data(artist_name)
+    async def get(self):
+        artist_name = self.get_argument("artist_name", "").strip()
+        if not artist_name:
+            self.finish_error(400, "needs artist_name parameter")
+            return
+        try:
+            result = await run_blocking(
+                self.musicbrainz_wrapper.get_artist_data, artist_name
+            )
+        except Exception as e:
+            logger.warning(
+                f"MusicBrainz lookup failed for {artist_name!r}: {e}"
+            )
+            self.finish_error(502, str(e))
+            return
         self.finish(json.dumps(result))
 
 
-class TidalFavoriteArtistHandler(tornado.web.RequestHandler):
-    def set_default_headers(self):
-        self.set_header("Access-Control-Allow-Origin", "*")
-        self.set_header("Access-Control-Allow-Headers", "x-requested-with")
-        self.set_header(
-            "Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS"
-        )
+class TidalFavoriteArtistHandler(TidalHandler):
+    allowed_methods = "POST, GET, DELETE, OPTIONS"
 
-    def initialize(self, config, core):
-        self.config = config
-        self.core = core
-
-    def get_tidal_backend(self):
-        return get_tidal_backend(self.core)
-
-    def _get_artist_id(self):
-        artist_uri = self.get_arguments("artist_uri")
-        if len(artist_uri) == 0:
-            self.set_status(400)
-            self.finish("Error: needs artist_uri parameter")
-            return None
-        return artist_uri[0].split(":")[-1]
-
-    def get(self):
-        backend = self.get_tidal_backend()
-        if backend is None:
-            self.set_status(503)
-            self.finish(json.dumps({"error": "Tidal backend not available"}))
-            return
-        artist_id = self._get_artist_id()
+    async def get(self):
+        artist_id = self.get_artist_id()
         if artist_id is None:
             return
-        favorites = backend.session.user.favorites
-        fav_artist_ids = [str(a.id) for a in favorites.artists_paginated()]
-        is_favorite = str(artist_id) in fav_artist_ids
-        self.finish(json.dumps({"is_favorite": is_favorite}))
-
-    def post(self):
-        backend = self.get_tidal_backend()
+        backend = await self.get_tidal_backend()
         if backend is None:
-            self.set_status(503)
-            self.finish(json.dumps({"error": "Tidal backend not available"}))
             return
-        artist_id = self._get_artist_id()
+        ids = await run_blocking(self.favorites_cache.get, backend)
+        self.finish(json.dumps({"is_favorite": str(artist_id) in ids}))
+
+    async def post(self):
+        artist_id = self.get_artist_id()
         if artist_id is None:
             return
-        backend.session.user.favorites.add_artist(artist_id)
+        backend = await self.get_tidal_backend()
+        if backend is None:
+            return
+        await run_blocking(backend.session.user.favorites.add_artist, artist_id)
+        self.favorites_cache.add(artist_id)
         logger.info(f"Added artist {artist_id} to Tidal favorites")
         self.finish(json.dumps({"ok": True}))
 
-    def delete(self):
-        backend = self.get_tidal_backend()
-        if backend is None:
-            self.set_status(503)
-            self.finish(json.dumps({"error": "Tidal backend not available"}))
-            return
-        artist_id = self._get_artist_id()
+    async def delete(self):
+        artist_id = self.get_artist_id()
         if artist_id is None:
             return
-        backend.session.user.favorites.remove_artist(artist_id)
+        backend = await self.get_tidal_backend()
+        if backend is None:
+            return
+        await run_blocking(
+            backend.session.user.favorites.remove_artist, artist_id
+        )
+        self.favorites_cache.remove(artist_id)
         logger.info(f"Removed artist {artist_id} from Tidal favorites")
         self.finish(json.dumps({"ok": True}))
 
-    def options(self):
-        self.set_status(204)
-        self.finish()
 
-
-class TidalFavoriteArtistsHandler(tornado.web.RequestHandler):
-    def set_default_headers(self):
-        self.set_header("Access-Control-Allow-Origin", "*")
-        self.set_header("Access-Control-Allow-Headers", "x-requested-with")
-        self.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-
-    def initialize(self, config, core):
-        self.config = config
-        self.core = core
-
-    def get_tidal_backend(self):
-        return get_tidal_backend(self.core)
-
-    def get(self):
-        backend = self.get_tidal_backend()
+class TidalFavoriteArtistsHandler(TidalHandler):
+    async def get(self):
+        backend = await self.get_tidal_backend()
         if backend is None:
-            self.set_status(503)
-            self.finish(json.dumps({"error": "Tidal backend not available"}))
             return
-        favorites = backend.session.user.favorites
-        fav_artist_ids = [str(a.id) for a in favorites.artists_paginated()]
-        self.finish(json.dumps({"favorite_artist_ids": fav_artist_ids}))
-
-    def options(self):
-        self.set_status(204)
-        self.finish()
+        ids = await run_blocking(self.favorites_cache.get, backend)
+        self.finish(json.dumps({"favorite_artist_ids": ids}))
 
 
-class TidalArtistEpSinglesHandler(tornado.web.RequestHandler):
-    def set_default_headers(self):
-        self.set_header("Access-Control-Allow-Origin", "*")
-        self.set_header("Access-Control-Allow-Headers", "x-requested-with")
-        self.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+def _get_ep_singles(backend, artist_id):
+    try:
+        artist = backend.session.artist(artist_id)
+        return [
+            {"name": album.name, "uri": f"tidal:album:{album.id}"}
+            for album in artist.get_ep_singles()
+        ]
+    except Exception as e:
+        logger.warning(f"Failed to get EP/Singles for artist {artist_id}: {e}")
+        return []
 
-    def initialize(self, config, core):
-        self.config = config
-        self.core = core
 
-    def get_tidal_backend(self):
-        return get_tidal_backend(self.core)
-
-    def get(self):
-        backend = self.get_tidal_backend()
+class TidalArtistEpSinglesHandler(TidalHandler):
+    async def get(self):
+        artist_id = self.get_artist_id()
+        if artist_id is None:
+            return
+        backend = await self.get_tidal_backend()
         if backend is None:
-            self.set_status(503)
-            self.finish(json.dumps({"error": "Tidal backend not available"}))
             return
-        artist_uri = self.get_arguments("artist_uri")
-        if len(artist_uri) == 0:
-            self.set_status(400)
-            self.finish("Error: needs artist_uri parameter")
-            return
-        artist_id = artist_uri[0].split(":")[-1]
-        try:
-            artist = backend.session.artist(artist_id)
-            ep_singles = artist.get_ep_singles()
-            result = [
-                {
-                    "name": album.name,
-                    "uri": f"tidal:album:{album.id}",
-                }
-                for album in ep_singles
-            ]
-        except Exception as e:
-            logger.warning(
-                f"Failed to get EP/Singles for artist {artist_id}: {e}"
-            )
-            result = []
+        result = await run_blocking(_get_ep_singles, backend, artist_id)
         self.finish(json.dumps(result))
-
-    def options(self):
-        self.set_status(204)
-        self.finish()
 
 
 def _serialize_artist(artist):
@@ -294,95 +312,54 @@ def serialize_tidal_search(api_results):
     }
 
 
-class TidalSearchHandler(tornado.web.RequestHandler):
-    def set_default_headers(self):
-        self.set_header("Access-Control-Allow-Origin", "*")
-        self.set_header("Access-Control-Allow-Headers", "x-requested-with")
-        self.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-
-    def initialize(self, config, core):
-        self.config = config
-        self.core = core
-
-    def get_tidal_backend(self):
-        return get_tidal_backend(self.core)
-
-    def get(self):
-        backend = self.get_tidal_backend()
-        if backend is None:
-            self.set_status(503)
-            self.finish(json.dumps({"error": "Tidal backend not available"}))
-            return
+class TidalSearchHandler(TidalHandler):
+    async def get(self):
         query = self.get_argument("query", "").strip()
         if not query:
-            self.set_status(400)
-            self.finish(json.dumps({"error": "needs query parameter"}))
+            self.finish_error(400, "needs query parameter")
             return
-        try:
+        backend = await self.get_tidal_backend()
+        if backend is None:
+            return
+
+        def search():
             from tidalapi import Album, Artist, Track
 
             results = backend.session.search(
                 query, models=[Artist, Album, Track], limit=50
             )
-            payload = serialize_tidal_search(results)
+            return serialize_tidal_search(results)
+
+        try:
+            payload = await run_blocking(search)
         except Exception as e:
             logger.warning(f"Tidal search failed for {query!r}: {e}")
-            self.set_status(502)
-            self.finish(json.dumps({"error": str(e)}))
+            self.finish_error(502, str(e))
             return
         self.finish(json.dumps(payload))
 
-    def options(self):
-        self.set_status(204)
-        self.finish()
+
+def _get_history_actor():
+    from .tracklist_history import TracklistHistoryFrontend
+
+    return pykka.ActorRegistry.get_by_class(TracklistHistoryFrontend)[0].proxy()
 
 
-class TracklistHistoryHandler(tornado.web.RequestHandler):
-    def set_default_headers(self):
-        self.set_header("Access-Control-Allow-Origin", "*")
-        self.set_header("Access-Control-Allow-Headers", "x-requested-with")
-        self.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-
-    def _get_history_actor(self):
-        from .tracklist_history import TracklistHistoryFrontend
-
-        return pykka.ActorRegistry.get_by_class(TracklistHistoryFrontend)[
-            0
-        ].proxy()
-
-    def get(self):
-        info = self._get_history_actor().get_info().get()
+class TracklistHistoryHandler(CorsHandler):
+    async def get(self):
+        info = await run_blocking(lambda: _get_history_actor().get_info().get())
         self.finish(json.dumps(info))
 
-    def options(self):
-        self.set_status(204)
-        self.finish()
 
+class TracklistHistoryRestoreHandler(CorsHandler):
+    allowed_methods = "POST, OPTIONS"
 
-class TracklistHistoryRestoreHandler(tornado.web.RequestHandler):
-    def set_default_headers(self):
-        self.set_header("Access-Control-Allow-Origin", "*")
-        self.set_header("Access-Control-Allow-Headers", "x-requested-with")
-        self.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-
-    def _get_history_actor(self):
-        from .tracklist_history import TracklistHistoryFrontend
-
-        return pykka.ActorRegistry.get_by_class(TracklistHistoryFrontend)[
-            0
-        ].proxy()
-
-    def post(self):
+    async def post(self):
         direction = self.get_argument("direction")
         if direction not in ("back", "forward"):
-            self.set_status(400)
-            self.finish(
-                json.dumps({"error": "direction must be 'back' or 'forward'"})
-            )
+            self.finish_error(400, "direction must be 'back' or 'forward'")
             return
-        info = self._get_history_actor().restore(direction).get()
+        info = await run_blocking(
+            lambda: _get_history_actor().restore(direction).get()
+        )
         self.finish(json.dumps(info))
-
-    def options(self):
-        self.set_status(204)
-        self.finish()

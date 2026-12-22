@@ -16,6 +16,7 @@ from .misc_utils import (  # LastFMWrapper: disabled, see below
 )
 from .web_api_extra import (
     AddToPlaylistRequestHandler,
+    FavoriteArtistsCache,
     # GetLastFMData,  # LastFM disabled
     GetMusicBrainzData,
     TidalArtistEpSinglesHandler,
@@ -110,32 +111,37 @@ class Extension(ext.Extension):
         #     api_secret=config["mowecl"]["lastfm_api_secret"],
         # )
         musicbrainz_wrapper = MusicBrainzWrapper()
+        tidal_params = {
+            "config": config,
+            "core": core,
+            "favorites_cache": FavoriteArtistsCache(),
+        }
 
         return [
             (
                 "/add_to_playlist",
                 AddToPlaylistRequestHandler,
-                {"config": config, "core": core},
+                tidal_params,
             ),
             (
                 "/tidal_favorite_artist",
                 TidalFavoriteArtistHandler,
-                {"config": config, "core": core},
+                tidal_params,
             ),
             (
                 "/tidal_favorite_artists",
                 TidalFavoriteArtistsHandler,
-                {"config": config, "core": core},
+                tidal_params,
             ),
             (
                 "/tidal_artist_ep_singles",
                 TidalArtistEpSinglesHandler,
-                {"config": config, "core": core},
+                tidal_params,
             ),
             (
                 "/tidal_search",
                 TidalSearchHandler,
-                {"config": config, "core": core},
+                tidal_params,
             ),
             # LastFM disabled: the API now requires a pro subscription.
             # (
