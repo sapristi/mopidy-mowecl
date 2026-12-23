@@ -7,11 +7,10 @@ import requests
 import tornado.web
 from tornado.testing import AsyncHTTPTestCase, gen_test
 
-from mopidy_mowecl import misc_utils
-from mopidy_mowecl.misc_utils import MusicBrainzWrapper
-from mopidy_mowecl.web_api_extra import FavoriteArtistsCache, GetMusicBrainzData
+from mopidy_mowecl.misc_utils import ArtistInfoWrapper
+from mopidy_mowecl.web_api_extra import FavoriteArtistsCache, GetArtistData
 
-# --- MusicBrainzWrapper -----------------------------------------------------
+# --- ArtistInfoWrapper -----------------------------------------------------
 
 
 class FakeResponse:
@@ -45,96 +44,134 @@ class FakeSession:
         raise AssertionError(f"unexpected url {url}")
 
 
-MB_SEARCH = "https://musicbrainz.org/ws/2/artist/"
-MB_LOOKUP = "https://musicbrainz.org/ws/2/artist/abc"
+AUDIODB = "https://www.theaudiodb.com/"
 WIKIDATA = "https://www.wikidata.org/"
 WIKIPEDIA = "https://en.wikipedia.org/"
 
-SEARCH_OK = {
-    "artists": [
-        {"id": "other", "name": "Radiohead Tribute"},
-        {"id": "abc", "name": "Radiohead"},
+AUDIODB_ARTIST = {
+    "idArtist": "111418",
+    "strArtist": "Radiohead",
+    "strGenre": "Alternative Rock",
+    "strCountry": "Abing\xaddon, England",
+    "strBiography": "AudioDB bio.",
+    "strMusicBrainzID": "some-mbid",
+}
+AUDIODB_NO_BIO = {**AUDIODB_ARTIST, "strBiography": None}
+WIKIPEDIA_OK = {"query": {"pages": {"1": {"extract": "Wikipedia bio."}}}}
+
+
+def _audiodb(*artists):
+    return FakeResponse(200, {"artists": list(artists) or None})
+
+
+def _wikidata(**entities):
+    """Search then entities responses; entities: id -> (label, title)."""
+    return [
+        FakeResponse(
+            200, {"query": {"search": [{"title": id} for id in entities]}}
+        ),
+        FakeResponse(
+            200,
+            {
+                "entities": {
+                    id: {
+                        "labels": {"mul": {"value": label}},
+                        "sitelinks": {"enwiki": {"title": title}}
+                        if title
+                        else {},
+                    }
+                    for id, (label, title) in entities.items()
+                }
+            },
+        ),
     ]
-}
-LOOKUP_OK = {
-    "name": "Radiohead",
-    "type": "Group",
-    "disambiguation": "",
-    "begin-area": {"name": "Abingdon-on-Thames"},
-    "area": None,
-    "life-span": {"begin": "1985", "end": None, "ended": False},
-    "relations": [
-        {"type": "wikidata", "url": {"resource": "https://wikidata.org/Q44190"}}
-    ],
-}
-WIKIDATA_OK = {
-    "sitelinks": {"enwiki": {"url": "https://en.wikipedia.org/wiki/Radiohead"}}
-}
-WIKIPEDIA_OK = {"query": {"pages": {"1": {"extract": "English rock band."}}}}
 
 
-@pytest.fixture(autouse=True)
-def no_sleep(monkeypatch):
-    sleeps = []
-    monkeypatch.setattr(misc_utils.time, "sleep", sleeps.append)
-    return sleeps
-
-
-def _routes(search):
-    # Lookup must be matched before the search prefix.
-    return {
-        MB_LOOKUP: [FakeResponse(200, LOOKUP_OK)],
-        MB_SEARCH: search,
-        WIKIDATA: [FakeResponse(200, WIKIDATA_OK)],
-        WIKIPEDIA: [FakeResponse(200, WIKIPEDIA_OK)],
-    }
-
-
-def test_artist_data_parsed_and_user_agent_sent():
-    session = FakeSession(_routes([FakeResponse(200, SEARCH_OK)]))
-    result = MusicBrainzWrapper(session).get_artist_data("Radiohead")
+def test_audiodb_data_parsed_and_cached():
+    session = FakeSession({AUDIODB: [_audiodb(AUDIODB_ARTIST)]})
+    wrapper = ArtistInfoWrapper(session)
+    result = wrapper.get_artist_data("Radiohead")
 
     assert result == {
         "name": "Radiohead",
-        "type": "Group",
-        "description": None,
-        "begin_area": "Abingdon-on-Thames",
-        "current_area": None,
-        "wikipedia_url": "https://en.wikipedia.org/wiki/Radiohead",
-        "wikipedia_extract": "English rock band.",
-        "life_span": {"begin": "1985", "end": None, "ended": False},
+        "genre": "Alternative Rock",
+        "origin": "Abingdon, England",
+        "bio": "AudioDB bio.",
+        "source": "TheAudioDB",
+        "url": "https://www.theaudiodb.com/artist/111418",
     }
+    assert wrapper.get_artist_data("Radiohead") == result
+    assert len(session.calls) == 1
+
+
+def test_missing_bio_completed_from_wikipedia_by_id():
+    session = FakeSession(
+        {
+            AUDIODB: [_audiodb(AUDIODB_NO_BIO)],
+            WIKIDATA: _wikidata(Q1=("Other label", "Radiohead (band)")),
+            WIKIPEDIA: [FakeResponse(200, WIKIPEDIA_OK)],
+        }
+    )
+    result = ArtistInfoWrapper(session).get_artist_data("Radiohead")
+
+    assert result["genre"] == "Alternative Rock"
+    assert result["bio"] == "Wikipedia bio."
+    assert result["source"] == "Wikipedia"
+    assert result["url"] == (
+        "https://en.wikipedia.org/wiki/Radiohead_%28band%29"
+    )
+    assert session.calls[1][1]["srsearch"] == "haswbstatement:P434=some-mbid"
     # Wikidata rejects requests without a User-Agent (HTTP 403).
     for _url, _params, headers in session.calls:
         assert headers["User-Agent"].startswith("mopidy_mowecl")
-    wikipedia_params = session.calls[-1][1]
-    assert wikipedia_params["titles"] == "Radiohead"
 
 
-def test_search_retries_once_on_503(no_sleep):
-    busy = FakeResponse(503, headers={"Retry-After": "1"})
-    session = FakeSession(_routes([busy, FakeResponse(200, SEARCH_OK)]))
-    result = MusicBrainzWrapper(session).get_artist_data("Radiohead")
+def test_audiodb_failure_falls_back_and_is_not_cached():
+    session = FakeSession(
+        {
+            AUDIODB: [FakeResponse(429), _audiodb(AUDIODB_ARTIST)],
+            WIKIDATA: _wikidata(
+                Q1=("Radiohead Tribute", "Tribute"),
+                Q2=("Radiohead", "Radiohead"),
+            ),
+            WIKIPEDIA: [FakeResponse(200, WIKIPEDIA_OK)],
+        }
+    )
+    wrapper = ArtistInfoWrapper(session)
 
-    assert result["name"] == "Radiohead"
-    assert no_sleep == [1.0]
+    assert wrapper.get_artist_data("radiohead")["source"] == "Wikipedia"
+    assert session.calls[-1][1]["titles"] == "Radiohead"
+    assert wrapper.get_artist_data("radiohead")["source"] == "TheAudioDB"
 
 
-def test_search_fails_fast_when_busy(no_sleep):
-    busy = [
-        FakeResponse(503, headers={"Retry-After": "60"}),
-        FakeResponse(503, headers={"Retry-After": "60"}),
-    ]
-    session = FakeSession(_routes(busy))
-    with pytest.raises(requests.HTTPError):
-        MusicBrainzWrapper(session).get_artist_data("Radiohead")
-    # Retry-After is capped so a busy server cannot stall the request long.
-    assert no_sleep == [MusicBrainzWrapper.MAX_RETRY_AFTER]
+def test_wikipedia_failure_keeps_audiodb_data():
+    session = FakeSession(
+        {
+            AUDIODB: [_audiodb(AUDIODB_NO_BIO)],
+            WIKIDATA: [FakeResponse(429)],
+        }
+    )
+    result = ArtistInfoWrapper(session).get_artist_data("Radiohead")
+    assert result["genre"] == "Alternative Rock"
+    assert result["bio"] is None
+
+
+def test_all_sources_failing_raises():
+    session = FakeSession(
+        {AUDIODB: [FakeResponse(503)], WIKIDATA: [FakeResponse(429)]}
+    )
+    with pytest.raises(requests.HTTPError, match="503"):
+        ArtistInfoWrapper(session).get_artist_data("Radiohead")
 
 
 def test_no_artist_found():
-    session = FakeSession({MB_SEARCH: [FakeResponse(200, {"artists": []})]})
-    assert MusicBrainzWrapper(session).get_artist_data("Nobody") is None
+    session = FakeSession(
+        {
+            AUDIODB: [_audiodb()],
+            WIKIDATA: _wikidata(Q1=("Someone Else", "Someone Else")),
+        }
+    )
+    assert ArtistInfoWrapper(session).get_artist_data("Nobody") is None
 
 
 # --- FavoriteArtistsCache ---------------------------------------------------
@@ -207,9 +244,9 @@ class TestNonBlocking(AsyncHTTPTestCase):
         return tornado.web.Application(
             [
                 (
-                    "/mb",
-                    GetMusicBrainzData,
-                    {"musicbrainz_wrapper": self.wrapper},
+                    "/artist",
+                    GetArtistData,
+                    {"artist_info_wrapper": self.wrapper},
                 ),
                 ("/ping", PingHandler),
             ]
@@ -217,7 +254,7 @@ class TestNonBlocking(AsyncHTTPTestCase):
 
     @gen_test(timeout=10)
     async def test_slow_lookup_does_not_block_other_requests(self):
-        slow = self.http_client.fetch(self.get_url("/mb?artist_name=X"))
+        slow = self.http_client.fetch(self.get_url("/artist?artist_name=X"))
         ping = await self.http_client.fetch(self.get_url("/ping"))
         assert ping.body == b"pong"
         assert not slow.done()
@@ -233,7 +270,7 @@ class TestNonBlocking(AsyncHTTPTestCase):
 
         self.wrapper.get_artist_data = fail
         response = await self.http_client.fetch(
-            self.get_url("/mb?artist_name=X"), raise_error=False
+            self.get_url("/artist?artist_name=X"), raise_error=False
         )
         assert response.code == 502
         assert json.loads(response.body) == {"error": "503 busy"}

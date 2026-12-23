@@ -12,13 +12,13 @@ from tornado.web import StaticFileHandler
 
 from .file_server import FileServer
 from .misc_utils import (  # LastFMWrapper: disabled, see below
-    MusicBrainzWrapper,
+    ArtistInfoWrapper,
 )
 from .web_api_extra import (
     AddToPlaylistRequestHandler,
     FavoriteArtistsCache,
     # GetLastFMData,  # LastFM disabled
-    GetMusicBrainzData,
+    GetArtistData,
     TidalArtistEpSinglesHandler,
     TidalFavoriteArtistHandler,
     TidalFavoriteArtistsHandler,
@@ -110,7 +110,7 @@ class Extension(ext.Extension):
         #     api_key=config["mowecl"]["lastfm_api_key"],
         #     api_secret=config["mowecl"]["lastfm_api_secret"],
         # )
-        musicbrainz_wrapper = MusicBrainzWrapper()
+        artist_info_wrapper = ArtistInfoWrapper()
         tidal_params = {
             "config": config,
             "core": core,
@@ -150,9 +150,9 @@ class Extension(ext.Extension):
             #     {"last_fm_wrapper": last_fm_wrapper},
             # ),
             (
-                "/get_musicbrainz_artist_data",
-                GetMusicBrainzData,
-                {"musicbrainz_wrapper": musicbrainz_wrapper},
+                "/get_artist_data",
+                GetArtistData,
+                {"artist_info_wrapper": artist_info_wrapper},
             ),
             ("/tracklist_history", TracklistHistoryHandler, {}),
             ("/tracklist_history_restore", TracklistHistoryRestoreHandler, {}),

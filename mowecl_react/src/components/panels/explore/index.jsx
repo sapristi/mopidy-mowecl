@@ -47,65 +47,17 @@ const TrackItem = ({ name, uri }) => {
   );
 };
 
-let makeDescriptionFromMBData = (
-  name,
-  type,
-  begin_area,
-  current_area,
-  life_span,
-) => {
-  let result = `${name}, `;
-
-  if ((life_span && life_span.begin) || begin_area) {
-    if (type == "Person") {
-      result += "born";
-    } else {
-      result += "formed";
-    }
-    if (life_span && life_span.begin) {
-      result += ` in ${life_span.begin}`;
-    }
-    if (begin_area) {
-      result += ` in ${begin_area}`;
-    }
-  }
-  if (current_area) {
-    result += `, based in ${current_area}.`;
-  }
-  return result;
-};
-const MusicBrainzInfoSection = ({
-  name,
-  type,
-  begin_area,
-  current_area,
-  wikipedia_url,
-  wikipedia_extract,
-  life_span,
-}) => {
-  if (!wikipedia_url) {
-    let result = makeDescriptionFromMBData(
-      name,
-      type,
-      begin_area,
-      current_area,
-      life_span,
-    );
-    return <div>{result}</div>;
-  }
-  return (
-    <div>
-      {wikipedia_url && (
-        <>
-          <div style={{ whiteSpace: "pre-wrap" }}>
-            {wikipedia_extract}
-            <a href={wikipedia_url}>See more on wikipedia</a>
-          </div>
-        </>
-      )}
-    </div>
-  );
-};
+const ArtistInfoSection = ({ genre, origin, bio, source, url }) => (
+  <div>
+    <Typography variant="h5">
+      {[genre, origin].filter(Boolean).join(" · ")}
+    </Typography>
+    <div style={{ whiteSpace: "pre-wrap" }}>{bio}</div>
+    <a href={url} target="_blank" rel="noreferrer">
+      See more on {source}
+    </a>
+  </div>
+);
 
 export const ExplorePanel = () => {
   const explore = useAppState(useShallow((state) => state.explore));
@@ -119,15 +71,15 @@ export const ExplorePanel = () => {
   // LastFM disabled: setter unused while the fetch below is commented out.
   // eslint-disable-next-line unused-imports/no-unused-vars
   const [lastFMResult, setLastFMResult] = useState(null);
-  const [MBResult, setMBResult] = useState(null);
+  const [artistInfoResult, setArtistInfoResult] = useState(null);
   const forCurrent = (result) =>
     result && result.uri === explore?.uri ? result.data : null;
   const epItems = forCurrent(epResult) ?? [];
   const lastFMArtistData = forCurrent(lastFMResult);
-  const MBArtistData = forCurrent(MBResult);
+  const artistInfo = forCurrent(artistInfoResult);
 
   const [bioOpen, setBioOpen] = useState(true);
-  const [mbOpen, setMbOpen] = useState(true);
+  const [infoOpen, setInfoOpen] = useState(true);
   const [albumsOpen, setAlbumsOpen] = useState(true);
   const [epOpen, setEpOpen] = useState(false);
   const [tracksOpen, setTracksOpen] = useState(true);
@@ -163,13 +115,13 @@ export const ExplorePanel = () => {
     //   });
     // });
 
-    const url_mb = `${baseURL}/mowecl/get_musicbrainz_artist_data?`;
-    // On failure (e.g. MusicBrainz busy), hide the section instead of
+    const url_info = `${baseURL}/mowecl/get_artist_data?`;
+    // On failure (e.g. sources unavailable), hide the section instead of
     // rendering the error payload.
-    fetch(url_mb + new URLSearchParams({ artist_name: name }).toString())
+    fetch(url_info + new URLSearchParams({ artist_name: name }).toString())
       .then((response) => (response.ok ? response.json() : null))
-      .then((data) => setMBResult({ uri, data }))
-      .catch(() => setMBResult({ uri, data: null }));
+      .then((data) => setArtistInfoResult({ uri, data }))
+      .catch(() => setArtistInfoResult({ uri, data: null }));
   }, [uri, name, baseURL, mopidy.library]);
 
   const isFavorite =
@@ -282,16 +234,16 @@ export const ExplorePanel = () => {
           )}
         </>
       )}
-      {MBArtistData && (
+      {artistInfo && (
         <>
           <Typography variant="h4">
-            MusicBrainz data
-            <Button onClick={() => setMbOpen(!mbOpen)}>
-              {collapseIcon(mbOpen)}
+            About
+            <Button onClick={() => setInfoOpen(!infoOpen)}>
+              {collapseIcon(infoOpen)}
             </Button>{" "}
           </Typography>
 
-          {mbOpen && <MusicBrainzInfoSection {...MBArtistData} />}
+          {infoOpen && <ArtistInfoSection {...artistInfo} />}
         </>
       )}
 

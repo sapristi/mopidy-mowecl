@@ -43,8 +43,8 @@ CI (`.github/workflows/test-python.yaml`) runs the same envs in a `debian:trixie
 ### Python Backend (`mopidy_mowecl/`)
 - `__init__.py`: Mopidy extension entry point (`Extension` class). Defines config schema, registers HTTP routes, serves the frontend. Routes include the main file server and extra API endpoints.
 - `file_server.py`: Tornado handler that renders `index.html` with server-side config injection (template params from Mopidy config).
-- `web_api_extra.py`: Extra Tornado HTTP endpoints for Tidal playlist management (`/add_to_playlist`), Last.fm data (`/get_lastfm_artist_data`), and MusicBrainz data (`/get_musicbrainz_artist_data`).
-- `misc_utils.py`: Wrapper classes for Last.fm and MusicBrainz APIs.
+- `web_api_extra.py`: Extra Tornado HTTP endpoints for Tidal playlist management (`/add_to_playlist`), and artist info (`/get_artist_data`).
+- `misc_utils.py`: Wrapper classes for artist info: TheAudioDB with Wikidata/Wikipedia fallback, and Last.fm (disabled).
 - `ext.conf`: Default Mopidy config values for the extension.
 - Version is derived from git tags via `hatch-vcs` (build backend: hatchling).
 - Frontend static files: Vite builds into `mopidy_mowecl/static` (git-ignored), shipped as package data (hatch `artifacts`).
@@ -58,7 +58,7 @@ CI (`.github/workflows/test-python.yaml`) runs the same envs in a `debian:trixie
 - **Reducers**: `reducers/library/` manages a tree structure for browsing (playlists, bookmarks, search results). `reducers/settings.jsx` handles persistent settings stored in `localStorage`.
 
 ### Key Dependencies
-- Python: Mopidy >= 3.0, Mopidy-Bookmarks, Pykka, requests (MusicBrainz/Wikidata/Wikipedia)
+- Python: Mopidy >= 3.0, Mopidy-Bookmarks, Pykka, requests (TheAudioDB/Wikidata/Wikipedia)
 - Frontend: React 18, Redux (classic, not RTK slices), Material UI v6, Vite, react-sortablejs (drag-and-drop), react-hotkeys, zustand
 
 ## Conventions

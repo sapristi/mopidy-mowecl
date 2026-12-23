@@ -151,6 +151,7 @@ Unreleased
 ........................................
 
 - tracklist history: undo/redo also restores the current track and position (paused)
+- artist page: get artist info from TheAudioDB (or Wikipedia if missing) instead of MusicBrainz
 
 v0.7.1
 ........................................

@@ -166,9 +166,9 @@ class GetLastFMData(CorsHandler):
         self.finish(json.dumps(result))
 
 
-class GetMusicBrainzData(CorsHandler):
-    def initialize(self, musicbrainz_wrapper):
-        self.musicbrainz_wrapper = musicbrainz_wrapper
+class GetArtistData(CorsHandler):
+    def initialize(self, artist_info_wrapper):
+        self.artist_info_wrapper = artist_info_wrapper
 
     async def get(self):
         artist_name = self.get_argument("artist_name", "").strip()
@@ -177,12 +177,10 @@ class GetMusicBrainzData(CorsHandler):
             return
         try:
             result = await run_blocking(
-                self.musicbrainz_wrapper.get_artist_data, artist_name
+                self.artist_info_wrapper.get_artist_data, artist_name
             )
         except Exception as e:
-            logger.warning(
-                f"MusicBrainz lookup failed for {artist_name!r}: {e}"
-            )
+            logger.warning(f"Artist lookup failed for {artist_name!r}: {e}")
             self.finish_error(502, str(e))
             return
         self.finish(json.dumps(result))
