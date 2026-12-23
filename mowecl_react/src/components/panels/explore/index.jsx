@@ -47,15 +47,26 @@ const TrackItem = ({ name, uri }) => {
   );
 };
 
-const ArtistInfoSection = ({ genre, origin, bio, source, url }) => (
+const ArtistInfoSection = ({ genre, origin, bio, bio_source, links }) => (
   <div>
     <Typography variant="h5">
       {[genre, origin].filter(Boolean).join(" · ")}
     </Typography>
-    <div style={{ whiteSpace: "pre-wrap" }}>{bio}</div>
-    <a href={url} target="_blank" rel="noreferrer">
-      See more on {source}
-    </a>
+    {bio && (
+      <>
+        <div style={{ whiteSpace: "pre-wrap" }}>{bio}</div>
+        <Typography variant="caption" sx={{ fontStyle: "italic" }}>
+          Biography from {bio_source}
+        </Typography>
+      </>
+    )}
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 15 }}>
+      {links.map(({ name, url }) => (
+        <a href={url} target="_blank" rel="noreferrer" key={name}>
+          {name}
+        </a>
+      ))}
+    </div>
   </div>
 );
 

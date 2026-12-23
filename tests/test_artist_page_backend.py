@@ -7,6 +7,7 @@ import requests
 import tornado.web
 from tornado.testing import AsyncHTTPTestCase, gen_test
 
+from mopidy_mowecl import misc_utils
 from mopidy_mowecl.misc_utils import ArtistInfoWrapper
 from mopidy_mowecl.web_api_extra import FavoriteArtistsCache, GetArtistData
 
@@ -64,31 +65,65 @@ def _audiodb(*artists):
     return FakeResponse(200, {"artists": list(artists) or None})
 
 
+def _entity(label, bandcamp=None, **titles):
+    """titles: site -> page title, e.g. enwiki="Radiohead"."""
+    return {
+        "labels": {"mul": {"value": label}},
+        "sitelinks": {
+            site: {
+                "title": title,
+                "url": f"https://{site[:2]}.wikipedia.org/wiki/{title}",
+            }
+            for site, title in titles.items()
+        },
+        "claims": {
+            "P3283": [
+                {"rank": "normal", "mainsnak": {"datavalue": {"value": value}}}
+                for value in bandcamp or []
+            ]
+        },
+    }
+
+
 def _wikidata(**entities):
-    """Search then entities responses; entities: id -> (label, title)."""
+    """Search then entities responses."""
     return [
         FakeResponse(
             200, {"query": {"search": [{"title": id} for id in entities]}}
         ),
-        FakeResponse(
-            200,
-            {
-                "entities": {
-                    id: {
-                        "labels": {"mul": {"value": label}},
-                        "sitelinks": {"enwiki": {"title": title}}
-                        if title
-                        else {},
-                    }
-                    for id, (label, title) in entities.items()
-                }
-            },
-        ),
+        FakeResponse(200, {"entities": entities}),
     ]
 
 
-def test_audiodb_data_parsed_and_cached():
-    session = FakeSession({AUDIODB: [_audiodb(AUDIODB_ARTIST)]})
+AUDIODB_LINK = {
+    "name": "TheAudioDB",
+    "url": "https://www.theaudiodb.com/artist/111418",
+}
+WIKIPEDIA_LINK = {
+    "name": "Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Radiohead",
+}
+BANDCAMP_LINK = {"name": "Bandcamp", "url": "https://radiohead.bandcamp.com"}
+BANDCAMP_SEARCH = {
+    "name": "Search on Bandcamp",
+    "url": "https://bandcamp.com/search?q=Radiohead&item_type=b",
+}
+
+
+def test_artist_data_parsed_and_cached():
+    session = FakeSession(
+        {
+            AUDIODB: [_audiodb(AUDIODB_ARTIST)],
+            WIKIDATA: _wikidata(
+                Q1=_entity(
+                    "Other label",
+                    bandcamp=["bad/id", "radiohead"],
+                    dewiki="Radiohead",
+                    enwiki="Radiohead",
+                )
+            ),
+        }
+    )
     wrapper = ArtistInfoWrapper(session)
     result = wrapper.get_artist_data("Radiohead")
 
@@ -97,18 +132,24 @@ def test_audiodb_data_parsed_and_cached():
         "genre": "Alternative Rock",
         "origin": "Abingdon, England",
         "bio": "AudioDB bio.",
-        "source": "TheAudioDB",
-        "url": "https://www.theaudiodb.com/artist/111418",
+        "bio_source": "TheAudioDB",
+        "links": [AUDIODB_LINK, WIKIPEDIA_LINK, BANDCAMP_LINK],
     }
+    # The artist is matched by ID, not by name.
+    assert session.calls[1][1]["srsearch"] == "haswbstatement:P434=some-mbid"
+    # Wikidata rejects requests without a User-Agent (HTTP 403).
+    for _url, _params, headers in session.calls:
+        assert headers["User-Agent"].startswith("mopidy_mowecl")
+
     assert wrapper.get_artist_data("Radiohead") == result
-    assert len(session.calls) == 1
+    assert len(session.calls) == 3
 
 
-def test_missing_bio_completed_from_wikipedia_by_id():
+def test_missing_bio_completed_from_wikipedia():
     session = FakeSession(
         {
             AUDIODB: [_audiodb(AUDIODB_NO_BIO)],
-            WIKIDATA: _wikidata(Q1=("Other label", "Radiohead (band)")),
+            WIKIDATA: _wikidata(Q1=_entity("Radiohead", enwiki="Radiohead")),
             WIKIPEDIA: [FakeResponse(200, WIKIPEDIA_OK)],
         }
     )
@@ -116,44 +157,78 @@ def test_missing_bio_completed_from_wikipedia_by_id():
 
     assert result["genre"] == "Alternative Rock"
     assert result["bio"] == "Wikipedia bio."
-    assert result["source"] == "Wikipedia"
-    assert result["url"] == (
-        "https://en.wikipedia.org/wiki/Radiohead_%28band%29"
+    assert result["bio_source"] == "Wikipedia"
+    assert result["links"] == [AUDIODB_LINK, WIKIPEDIA_LINK, BANDCAMP_SEARCH]
+
+
+def test_non_english_wikipedia_link():
+    session = FakeSession(
+        {
+            AUDIODB: [_audiodb(AUDIODB_NO_BIO)],
+            WIKIDATA: _wikidata(
+                Q1=_entity("Radiohead", arwiki="X", frwiki="Radiohead")
+            ),
+        }
     )
-    assert session.calls[1][1]["srsearch"] == "haswbstatement:P434=some-mbid"
-    # Wikidata rejects requests without a User-Agent (HTTP 403).
-    for _url, _params, headers in session.calls:
-        assert headers["User-Agent"].startswith("mopidy_mowecl")
+    result = ArtistInfoWrapper(session).get_artist_data("Radiohead")
+    assert result["bio"] is None
+    assert (
+        result["links"][1]["url"] == "https://fr.wikipedia.org/wiki/Radiohead"
+    )
 
 
 def test_audiodb_failure_falls_back_and_is_not_cached():
     session = FakeSession(
         {
             AUDIODB: [FakeResponse(429), _audiodb(AUDIODB_ARTIST)],
-            WIKIDATA: _wikidata(
-                Q1=("Radiohead Tribute", "Tribute"),
-                Q2=("Radiohead", "Radiohead"),
-            ),
+            WIKIDATA: [
+                *_wikidata(
+                    Q1=_entity("Radiohead Tribute", enwiki="Tribute"),
+                    Q2=_entity("Radiohead", enwiki="Radiohead"),
+                ),
+                *_wikidata(Q2=_entity("Radiohead", enwiki="Radiohead")),
+            ],
             WIKIPEDIA: [FakeResponse(200, WIKIPEDIA_OK)],
         }
     )
     wrapper = ArtistInfoWrapper(session)
 
-    assert wrapper.get_artist_data("radiohead")["source"] == "Wikipedia"
-    assert session.calls[-1][1]["titles"] == "Radiohead"
-    assert wrapper.get_artist_data("radiohead")["source"] == "TheAudioDB"
+    first = wrapper.get_artist_data("radiohead")
+    assert first["bio_source"] == "Wikipedia"
+    assert first["links"][0] == WIKIPEDIA_LINK
+    second = wrapper.get_artist_data("radiohead")
+    assert second["bio_source"] == "TheAudioDB"
 
 
-def test_wikipedia_failure_keeps_audiodb_data():
+def test_wikidata_failure_keeps_audiodb_data():
     session = FakeSession(
         {
-            AUDIODB: [_audiodb(AUDIODB_NO_BIO)],
+            AUDIODB: [_audiodb(AUDIODB_ARTIST)],
             WIKIDATA: [FakeResponse(429)],
         }
     )
     result = ArtistInfoWrapper(session).get_artist_data("Radiohead")
-    assert result["genre"] == "Alternative Rock"
-    assert result["bio"] is None
+    assert result["bio"] == "AudioDB bio."
+    assert result["links"] == [AUDIODB_LINK, BANDCAMP_SEARCH]
+
+
+@pytest.mark.parametrize("busy_count, found", [(2, True), (3, False)])
+def test_wikidata_busy_is_retried(monkeypatch, busy_count, found):
+    sleeps = []
+    monkeypatch.setattr(misc_utils.time, "sleep", sleeps.append)
+    busy = {"error": {"code": "cirrussearch-too-busy-error"}}
+    session = FakeSession(
+        {
+            AUDIODB: [_audiodb(AUDIODB_ARTIST)],
+            WIKIDATA: [
+                *[FakeResponse(200, busy) for _ in range(busy_count)],
+                *_wikidata(Q1=_entity("Radiohead", enwiki="Radiohead")),
+            ],
+        }
+    )
+    result = ArtistInfoWrapper(session).get_artist_data("Radiohead")
+    assert (WIKIPEDIA_LINK in result["links"]) == found
+    assert sleeps == [0.3, 0.6]
 
 
 def test_all_sources_failing_raises():
@@ -168,7 +243,7 @@ def test_no_artist_found():
     session = FakeSession(
         {
             AUDIODB: [_audiodb()],
-            WIKIDATA: _wikidata(Q1=("Someone Else", "Someone Else")),
+            WIKIDATA: _wikidata(Q1=_entity("Someone Else", enwiki="Else")),
         }
     )
     assert ArtistInfoWrapper(session).get_artist_data("Nobody") is None

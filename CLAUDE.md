@@ -44,7 +44,7 @@ CI (`.github/workflows/test-python.yaml`) runs the same envs in a `debian:trixie
 - `__init__.py`: Mopidy extension entry point (`Extension` class). Defines config schema, registers HTTP routes, serves the frontend. Routes include the main file server and extra API endpoints.
 - `file_server.py`: Tornado handler that renders `index.html` with server-side config injection (template params from Mopidy config).
 - `web_api_extra.py`: Extra Tornado HTTP endpoints for Tidal playlist management (`/add_to_playlist`), and artist info (`/get_artist_data`).
-- `misc_utils.py`: Wrapper classes for artist info: TheAudioDB with Wikidata/Wikipedia fallback, and Last.fm (disabled).
+- `misc_utils.py`: Wrapper classes for artist info: TheAudioDB (bio fallback: Wikipedia; Wikipedia/Bandcamp links via Wikidata), and Last.fm (disabled).
 - `ext.conf`: Default Mopidy config values for the extension.
 - Version is derived from git tags via `hatch-vcs` (build backend: hatchling).
 - Frontend static files: Vite builds into `mopidy_mowecl/static` (git-ignored), shipped as package data (hatch `artifacts`).
