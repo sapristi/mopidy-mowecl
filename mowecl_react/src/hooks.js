@@ -44,6 +44,9 @@ export const useAppState = create((set) => ({
   setState: set,
   setActivePanel: (value) => set({ activePanelName: value }),
   setExplore: (item) => set({ activePanelName: "explore", explore: item }),
+  // {uri, name} of the last opened album
+  album: null,
+  setAlbum: (item) => set({ activePanelName: "album", album: item }),
   // {query, scope, status: "loading" | "done" | "error", error,
   //  results: {tracks, artists, albums}}
   search: null,

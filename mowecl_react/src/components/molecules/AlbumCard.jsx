@@ -1,12 +1,13 @@
 import {
   ButtonGroup,
   Card,
+  CardActionArea,
   CardContent,
   CardMedia,
   Typography,
 } from "@mui/material";
 
-import { useMopidyImage } from "@/hooks";
+import { useAppState, useMopidyImage } from "@/hooks";
 import {
   AddToTLButton,
   PlayNowButton,
@@ -14,12 +15,15 @@ import {
 
 export const AlbumCard = ({ name, uri }) => {
   const imageUrl = useMopidyImage(uri);
+  const setAlbum = useAppState((state) => state.setAlbum);
   return (
     <Card sx={{ width: 200 }}>
-      <CardMedia component="img" image={imageUrl} />
-      <CardContent>
-        <Typography>{name}</Typography>
-      </CardContent>
+      <CardActionArea onClick={() => setAlbum({ uri, name })}>
+        <CardMedia component="img" image={imageUrl} />
+        <CardContent>
+          <Typography>{name}</Typography>
+        </CardContent>
+      </CardActionArea>
       <ButtonGroup
         sx={{ width: "100%", display: "flex", justifyContent: "center" }}
       >
