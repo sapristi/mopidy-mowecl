@@ -8,6 +8,7 @@ import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import QueueMusicIcon from "@mui/icons-material/QueueMusic";
 import ExploreIcon from "@mui/icons-material/Explore";
 import ManageSearchIcon from "@mui/icons-material/ManageSearch";
+import AlbumIcon from "@mui/icons-material/Album";
 
 import Paper from "@mui/material/Paper";
 import Tooltip from "@mui/material/Tooltip";
@@ -31,6 +32,7 @@ const SidePanel = ({ small_screen }) => {
   const currentPanel = useAppState((state) => state.activePanelName);
   const hasExplore = useAppState((state) => Boolean(state.explore));
   const hasSearch = useAppState((state) => Boolean(state.search));
+  const hasAlbum = useAppState((state) => Boolean(state.album));
   const getButtonColor = useCallback(
     (panelName) => (panelName === currentPanel ? "primary" : "default"),
     [currentPanel],
@@ -83,6 +85,15 @@ const SidePanel = ({ small_screen }) => {
             disabled={!hasSearch}
           >
             <ManageSearchIcon />
+          </Button>
+        </Tooltip>
+        <Tooltip title="Album panel" followCursor>
+          <Button
+            onClick={() => setActivePanel("album")}
+            color={getButtonColor("album")}
+            disabled={!hasAlbum}
+          >
+            <AlbumIcon />
           </Button>
         </Tooltip>
 
