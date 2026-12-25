@@ -73,26 +73,32 @@ export const useAppState = create((set) => ({
 export const useMopidyImage = (uri) => {
   const mopidy = useSelector((state) => state.mopidy.client);
   const baseURL = useMopidyURL();
-  const [imageUrl, setImageUrl] = useState(null);
+  // Tagged with the uri it belongs to, so that a stale response (or the
+  // previous uri's image) is never returned for the current uri.
+  const [image, setImage] = useState(null);
 
   useEffect(() => {
     if (!mopidy.library || !uri) {
       return;
     }
+    let cancelled = false;
     mopidy.library.getImages({ uris: [uri] }).then((response) => {
-      if (response) {
-        if (response[uri].length > 0) {
-          let url = response[uri][0].uri;
+      if (response && !cancelled) {
+        const images = response[uri] || [];
+        if (images.length > 0) {
           // uri returned by mopidy local is relative, so we have to take mopidy url into account
-          url = new URL(url, baseURL).href;
-          setImageUrl(url);
+          const url = new URL(images[0].uri, baseURL).href;
+          setImage({ uri, url });
         } else {
-          setImageUrl(null);
+          setImage({ uri, url: null });
         }
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, [uri, baseURL, mopidy.library]);
-  return mopidy.library && uri ? imageUrl : null;
+  return mopidy.library && uri && image?.uri === uri ? image.url : null;
 };
 
 export const useMopidyURL = () => {
